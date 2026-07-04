@@ -6,7 +6,7 @@
   <title>ESP32-S3 Telemetry Dashboard</title>
   
   <!-- [TIP]: You can link to your preferred styling CDNs, or use local files in your /public folder -->
-  <!-- Example: <link rel="stylesheet" href="leaflet.css" /> -->
+  <link rel="stylesheet" href="leaflet.css" />
 
   <style>
     #map { height: 350px; }
@@ -94,7 +94,7 @@
   </div>
 
   <!-- [TIP]: Link your mapping files here (e.g. download and serve leaflet.js locally) -->
-  <!-- Example: <script src="leaflet.js"></script> -->
+  <script src="leaflet.js"></script> 
 
   <!-- Firebase Auto-Configuration SDKs (Reserved Paths on Firebase Hosting) -->
   <script src="/__/firebase/8.10.1/firebase-app.js"></script>
@@ -120,9 +120,11 @@
         mapInstance = L.map('map').setView([lat, lng], 15);
         
         // [PLACEHOLDER]: Set up Leaflet OpenStreetMap Tile Template Link here
-        L.tileLayer('THE_LEAFLET_OSM_TILE_TEMPLATE_LINK', {
+        // Replace the placeholder string with this tile server template
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '&copy; OpenStreetMap contributors'
-        }).addTo(mapInstance);
+        }).addTo(mapInstance);  
+
 
         markerInstance = L.marker([lat, lng]).addTo(mapInstance)
           .bindPopup('RADAR_NODE Tracking Station')
