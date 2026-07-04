@@ -111,31 +111,42 @@
     let mapInstance = null;
     let markerInstance = null;
 
-    function updateMap(lat, lng) {
-      document.getElementById('lat-coord').innerText = lat.toFixed(6);
-      document.getElementById('lng-coord').innerText = lng.toFixed(6);
+   function updateMap(lat, lng, temp, humid, speed, cars) {
+  document.getElementById('lat-coord').innerText = lat.toFixed(6);
+  document.getElementById('lng-coord').innerText = lng.toFixed(6);
 
-      if (lat === 0 && lng === 0) return;
+  if (lat === 0 && lng === 0) return;
 
-      if (!mapInstance && typeof L !== 'undefined') {
-        mapInstance = L.map('map').setView([lat, lng], 15);
-        
-        // [PLACEHOLDER]: Set up Leaflet OpenStreetMap Tile Template Link here
-        // Replace the placeholder string with this tile server template
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap contributors'
-        }).addTo(mapInstance);  
+  // Build a custom HTML popup template using your live values
+  const popupHTML = `
+    <div style="font-family: sans-serif; color: #333; min-width: 140px;">
+      <h4 style="margin: 0 0 5px 0; color: #4f46e5;">Radar Station</h4>
+      <hr style="margin: 5px 0; border: 0; border-top: 1px solid #ddd;">
+      <p style="margin: 3px 0;">🌡️ <b>Temp:</b> ${temp.toFixed(1)}°C</p>
+      <p style="margin: 3px 0;">💧 <b>Humid:</b> ${humid.toFixed(1)}%</p>
+      <p style="margin: 3px 0;">🚗 <b>Cars Today:</b> ${cars}</p>
+      <p style="margin: 3px 0;">⚡ <b>Max Speed:</b> ${speed} km/h</p>
+    </div>
+  `;
 
+  if (!mapInstance && typeof L !== 'undefined') {
+    mapInstance = L.map('map').setView([lat, lng], 15);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(mapInstance);
 
-        markerInstance = L.marker([lat, lng]).addTo(mapInstance)
-          .bindPopup('RADAR_NODE Tracking Station')
-          .openPopup();
-      } else if (mapInstance) {
-        const newLatLng = new L.LatLng(lat, lng);
-        markerInstance.setLatLng(newLatLng);
-        mapInstance.panTo(newLatLng);
-      }
-    }
+    markerInstance = L.marker([lat, lng]).addTo(mapInstance)
+      .bindPopup(popupHTML)
+      .openPopup();
+  } else if (mapInstance) {
+    const newLatLng = new L.LatLng(lat, lng);
+    markerInstance.setLatLng(newLatLng);
+    markerInstance.setPopupContent(popupHTML); // Update the popup dynamically!
+    mapInstance.panTo(newLatLng);
+  }
+}
+
 
     // Bind real-time trigger stream using v8 SDK
     nodeRef.on('value', (snapshot) => {
@@ -156,14 +167,24 @@
           document.getElementById('sync-time').innerText = syncDate.toLocaleTimeString() + " " + syncDate.toLocaleDateString();
         }
 
-        if (data.location) {
-          const latitude = data.location.latitude || 0;
-          const longitude = data.location.longitude || 0;
-          const altitude = data.location.altitude || 0;
-          
-          document.getElementById('alt-coord').innerText = altitude.toFixed(1);
-          updateMap(latitude, longitude);
-        }
+     if (data.location) {
+  const latitude = data.location.latitude || 0;
+  const longitude = data.location.longitude || 0;
+  const altitude = data.location.altitude || 0;
+  
+  document.getElementById('alt-coord').innerText = altitude.toFixed(1);
+  
+  // Pass your database values into the map updater
+  updateMap(
+    latitude, 
+    longitude, 
+    data.temperature || 0, 
+    data.humidity || 0, 
+    data.max_speed_24h || 0, 
+    data.vehicle_count_24h || 0
+  );
+}
+
       }
     }, (error) => {
       console.error("Realtime update connection failed: ", error);
