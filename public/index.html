@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32-S3 Telemetry Dashboard</title>
+  
+  <!-- [TIP]: You can link to your preferred styling CDNs, or use local files in your /public folder -->
+  <!-- Example: <link rel="stylesheet" href="leaflet.css" /> -->
+
+  <style>
+    #map { height: 350px; }
+    .metric-card {
+      transition: all 0.3s ease;
+    }
+    .metric-card:hover {
+      transform: translateY(-2px);
+    }
+  </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+
+  <div class="container mx-auto px-4 py-8">
+    <header class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-800 pb-6">
+      <div>
+        <h1 class="text-3xl font-extrabold tracking-tight text-white">S3 Telemetry Dashboard</h1>
+        <p class="text-gray-400 mt-1">Real-time Radar & Environmental Tracking Station</p>
+      </div>
+      <div class="mt-4 md:mt-0 flex items-center space-x-3">
+        <span class="inline-flex h-3 w-3 rounded-full bg-green-500 animate-pulse"></span>
+        <span class="text-sm font-medium text-gray-300" id="status-text">Connected to Live Database</span>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div class="lg:col-span-2 space-y-8">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="metric-card bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg">
+            <h2 class="text-gray-400 text-xs font-semibold uppercase tracking-wider">Temperature</h2>
+            <p class="text-5xl font-bold mt-2 text-red-400" id="temp-val">--.- <span class="text-2xl font-light">°C</span></p>
+          </div>
+          <div class="metric-card bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg">
+            <h2 class="text-gray-400 text-xs font-semibold uppercase tracking-wider">Humidity</h2>
+            <p class="text-5xl font-bold mt-2 text-blue-400" id="humid-val">--.- <span class="text-2xl font-light">%</span></p>
+          </div>
+        </div>
+
+        <div class="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg">
+          <h3 class="text-white text-lg font-bold mb-4 border-b border-gray-700 pb-2">Vehicle Traffic Insights</h3>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+            <div class="p-4 bg-gray-900 rounded-lg">
+              <span class="text-gray-400 text-xs font-medium">Cars Today</span>
+              <p class="text-3xl font-bold text-indigo-400 mt-1" id="cars-today">0</p>
+            </div>
+            <div class="p-4 bg-gray-900 rounded-lg">
+              <span class="text-gray-400 text-xs font-medium">Cars This Week</span>
+              <p class="text-3xl font-bold text-indigo-400 mt-1" id="cars-week">0</p>
+            </div>
+            <div class="p-4 bg-gray-900 rounded-lg">
+              <span class="text-gray-400 text-xs font-medium">Max Speed Today</span>
+              <p class="text-3xl font-bold text-amber-400 mt-1" id="speed-today">0 <span class="text-xs">km/h</span></p>
+            </div>
+            <div class="p-4 bg-gray-900 rounded-lg">
+              <span class="text-gray-400 text-xs font-medium">Max Speed Week</span>
+              <p class="text-3xl font-bold text-amber-400 mt-1" id="speed-week">0 <span class="text-xs">km/h</span></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg flex flex-col md:flex-row justify-between text-sm text-gray-400">
+          <div>
+            <span class="font-semibold text-gray-300">Update Reason:</span>
+            <span class="ml-2 text-white" id="update-reason">Waiting for packet...</span>
+          </div>
+          <div class="mt-2 md:mt-0">
+            <span class="font-semibold text-gray-300">Last Synced:</span>
+            <span class="ml-2" id="sync-time">Never</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-1 space-y-6">
+        <div class="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg">
+          <h3 class="text-white text-lg font-bold mb-4">Station Location</h3>
+          <div id="map" class="rounded-lg shadow-inner bg-gray-900"></div>
+          <div class="mt-4 text-xs text-gray-400 space-y-1">
+            <p><strong>Latitude:</strong> <span id="lat-coord">0.000000</span></p>
+            <p><strong>Longitude:</strong> <span id="lng-coord">0.000000</span></p>
+            <p><strong>Elevation:</strong> <span id="alt-coord">0.0</span> meters</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- [TIP]: Link your mapping files here (e.g. download and serve leaflet.js locally) -->
+  <!-- Example: <script src="leaflet.js"></script> -->
+
+  <!-- Firebase Auto-Configuration SDKs (Reserved Paths on Firebase Hosting) -->
+  <script src="/__/firebase/8.10.1/firebase-app.js"></script>
+  <script src="/__/firebase/8.10.1/firebase-database.js"></script>
+  <!-- This script auto-initializes the SDK using your active hosting project settings -->
+  <script src="/__/firebase/init.js"></script>
+
+  <script>
+    // The init.js script auto-configures the global 'firebase' namespace
+    const db = firebase.database();
+    const nodeRef = db.ref('nodes/RADAR_NODE');
+    
+    let mapInstance = null;
+    let markerInstance = null;
+
+    function updateMap(lat, lng) {
+      document.getElementById('lat-coord').innerText = lat.toFixed(6);
+      document.getElementById('lng-coord').innerText = lng.toFixed(6);
+
+      if (lat === 0 && lng === 0) return;
+
+      if (!mapInstance && typeof L !== 'undefined') {
+        mapInstance = L.map('map').setView([lat, lng], 15);
+        
+        // [PLACEHOLDER]: Set up Leaflet OpenStreetMap Tile Template Link here
+        L.tileLayer('THE_LEAFLET_OSM_TILE_TEMPLATE_LINK', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(mapInstance);
+
+        markerInstance = L.marker([lat, lng]).addTo(mapInstance)
+          .bindPopup('RADAR_NODE Tracking Station')
+          .openPopup();
+      } else if (mapInstance) {
+        const newLatLng = new L.LatLng(lat, lng);
+        markerInstance.setLatLng(newLatLng);
+        mapInstance.panTo(newLatLng);
+      }
+    }
+
+    // Bind real-time trigger stream using v8 SDK
+    nodeRef.on('value', (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        document.getElementById('temp-val').innerHTML = `${data.temperature.toFixed(1)} <span class="text-2xl font-light">°C</span>`;
+        document.getElementById('humid-val').innerHTML = `${data.humidity.toFixed(1)} <span class="text-2xl font-light">%</span>`;
+
+        document.getElementById('cars-today').innerText = data.vehicle_count_24h || 0;
+        document.getElementById('cars-week').innerText = data.vehicle_count_7d || 0;
+        document.getElementById('speed-today').innerHTML = `${data.max_speed_24h || 0} <span class="text-xs">km/h</span>`;
+        document.getElementById('speed-week').innerHTML = `${data.max_speed_7d || 0} <span class="text-xs">km/h</span>`;
+
+        document.getElementById('update-reason').innerText = data.update_reason || "Scheduled Interval";
+        
+        if (data.last_updated) {
+          const syncDate = new Date(data.last_updated);
+          document.getElementById('sync-time').innerText = syncDate.toLocaleTimeString() + " " + syncDate.toLocaleDateString();
+        }
+
+        if (data.location) {
+          const latitude = data.location.latitude || 0;
+          const longitude = data.location.longitude || 0;
+          const altitude = data.location.altitude || 0;
+          
+          document.getElementById('alt-coord').innerText = altitude.toFixed(1);
+          updateMap(latitude, longitude);
+        }
+      }
+    }, (error) => {
+      console.error("Realtime update connection failed: ", error);
+      document.getElementById('status-text').innerText = "Offline - Read Denied";
+      document.getElementById('status-text').className = "text-sm font-medium text-red-500";
+    });
+  </script>
+</body>
+</html>
